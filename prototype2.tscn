@@ -1,13 +1,12 @@
-[gd_scene format=4]
+[gd_scene format=4 uid="uid://knfys6oitr2k"]
 
-[ext_resource type="Script" path="res://prototype2.gd" id="1_rmi5a"]
+[ext_resource type="Script" uid="uid://c8r8iqcu2bv3r" path="res://prototype2.gd" id="1_rmi5a"]
 [ext_resource type="PackedScene" path="res://ui/prototype2_hud.tscn" id="2_gyehq"]
-[ext_resource type="Script" path="res://ui/prototype2_hud.gd" id="3_471xu"]
-[ext_resource type="AudioStream" path="res://audio/return.wav" id="4_daef3"]
-[ext_resource type="AudioStream" path="res://audio/miss.wav" id="5_0855m"]
-[ext_resource type="AudioStream" path="res://audio/win.wav" id="6_1pymw"]
-[ext_resource type="AudioStream" path="res://audio/lose.wav" id="7_iswif"]
-[ext_resource type="AudioStream" path="res://audio/brick.wav" id="8_1qomh"]
+[ext_resource type="AudioStream" uid="uid://sn3i1hqwgxe6" path="res://audio/return.wav" id="4_daef3"]
+[ext_resource type="AudioStream" uid="uid://donk35sl0c3i6" path="res://audio/miss.wav" id="5_0855m"]
+[ext_resource type="AudioStream" uid="uid://bn0qqkldjh3to" path="res://audio/win.wav" id="6_1pymw"]
+[ext_resource type="AudioStream" uid="uid://uch1i217bplh" path="res://audio/lose.wav" id="7_iswif"]
+[ext_resource type="AudioStream" uid="uid://deas8emq4p4ca" path="res://audio/brick.wav" id="8_1qomh"]
 
 [sub_resource type="Environment" id="Environment_huoxy"]
 background_mode = 1
@@ -254,6 +253,14 @@ _surfaces = [{
 "vertex_data": PackedByteArray("AAAUwgAAAAAAABjCAAAAwgAAgEAAACDCAAAAwgAAgEAAACDCAADYwQAAAAAAABjCAADYwQAAAAAAABjCAAAUwgAAAAAAABjCAADowQAAAAAAABjCAADAwQAAQEAAACDCAADAwQAAQEAAACDCAACYwQAAAAAAABjCAACYwQAAAAAAABjCAADowQAAAAAAABjCAACowQAAAAAAABjCAACAwQAAoEAAACDCAACAwQAAoEAAACDCAAAwwQAAAAAAABjCAAAwwQAAAAAAABjCAACowQAAAAAAABjCAABQwQAAAAAAABjCAAAAwQAAgEAAACDCAAAAwQAAgEAAACDCAABAwAAAAAAAABjCAABAwAAAAAAAABjCAABQwQAAAAAAABjCAACgwAAAAAAAABjCAAAAAAAAQEAAACDCAAAAAAAAQEAAACDCAACgQAAAAAAAABjCAACgQAAAAAAAABjCAACgwAAAAAAAABjCAABAQAAAAAAAABjCAAAAQQAAgEAAACDCAAAAQQAAgEAAACDCAABQQQAAAAAAABjCAABQQQAAAAAAABjCAABAQAAAAAAAABjCAAAwQQAAAAAAABjCAACAQQAAoEAAACDCAACAQQAAoEAAACDCAACoQQAAAAAAABjCAACoQQAAAAAAABjCAAAwQQAAAAAAABjCAACYQQAAAAAAABjCAADAQQAAQEAAACDCAADAQQAAQEAAACDCAADoQQAAAAAAABjCAADoQQAAAAAAABjCAACYQQAAAAAAABjCAADYQQAAAAAAABjCAAAAQgAAgEAAACDCAAAAQgAAgEAAACDCAAAUQgAAAAAAABjCAAAUQgAAAAAAABjCAADYQQAAAAAAABjC")
 }]
 
+[sub_resource type="StandardMaterial3D" id="DefenceBoundsMaterial"]
+shading_mode = 0
+albedo_color = Color(0.04, 0.28, 0.4, 1)
+
+[sub_resource type="BoxMesh" id="DefenceBoundsRail"]
+material = SubResource("DefenceBoundsMaterial")
+size = Vector3(0.025, 0.025, 31)
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yesho"]
 transparency = 1
 shading_mode = 0
@@ -398,14 +405,6 @@ albedo_color = Color(1, 0.3, 0.12, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_8vext"]
 size = Vector3(0.28, 0.28, 0.9)
-
-[sub_resource type="StandardMaterial3D" id="DefenceBoundsMaterial"]
-shading_mode = 0
-albedo_color = Color(0.04, 0.28, 0.4, 1)
-
-[sub_resource type="BoxMesh" id="DefenceBoundsRail"]
-material = SubResource("DefenceBoundsMaterial")
-size = Vector3(0.025, 0.025, 31)
 
 [node name="prototype2" type="Node3D" unique_id=27333727]
 script = ExtResource("1_rmi5a")
@@ -597,6 +596,24 @@ shape = SubResource("BoxShape3D_wyj37")
 [node name="Horizon" type="MeshInstance3D" parent="Arena" unique_id=1235301929]
 mesh = SubResource("ArrayMesh_iinii")
 
+[node name="DefenceBounds" type="Node3D" parent="Arena" unique_id=1285529871]
+
+[node name="LowerLeft" type="MeshInstance3D" parent="Arena/DefenceBounds" unique_id=851408363]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.7, 0.43, -11.5)
+mesh = SubResource("DefenceBoundsRail")
+
+[node name="LowerRight" type="MeshInstance3D" parent="Arena/DefenceBounds" unique_id=217723173]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.7, 0.43, -11.5)
+mesh = SubResource("DefenceBoundsRail")
+
+[node name="UpperLeft" type="MeshInstance3D" parent="Arena/DefenceBounds" unique_id=622730525]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.7, 0.87, -11.5)
+mesh = SubResource("DefenceBoundsRail")
+
+[node name="UpperRight" type="MeshInstance3D" parent="Arena/DefenceBounds" unique_id=1705904188]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.7, 0.87, -11.5)
+mesh = SubResource("DefenceBoundsRail")
+
 [node name="Base" type="Node3D" parent="." unique_id=195434408]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 4)
 
@@ -619,7 +636,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 0, 0)
 material_override = SubResource("StandardMaterial3D_bfudc")
 mesh = SubResource("BoxMesh_q7pgy")
 
-[node name="Mesh2" type="MeshInstance3D" parent="BlockTemplate"]
+[node name="Mesh2" type="MeshInstance3D" parent="BlockTemplate" unique_id=751587002]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0, 0)
 material_override = SubResource("StandardMaterial3D_bfudc")
 mesh = SubResource("BoxMesh_q7pgy")
@@ -628,7 +645,7 @@ mesh = SubResource("BoxMesh_q7pgy")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 0, 0)
 mesh = SubResource("ArrayMesh_yefsx")
 
-[node name="Edges2" type="MeshInstance3D" parent="BlockTemplate"]
+[node name="Edges2" type="MeshInstance3D" parent="BlockTemplate" unique_id=1468235576]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0, 0)
 mesh = SubResource("ArrayMesh_yefsx")
 
@@ -704,8 +721,7 @@ fov = 76.0
 
 [node name="Projectiles" type="Node3D" parent="." unique_id=487036867]
 
-[node name="HUD" type="CanvasLayer" parent="." unique_id=277217359 instance=ExtResource("2_gyehq")]
-script = ExtResource("3_471xu")
+[node name="HUD" parent="." unique_id=277217359 instance=ExtResource("2_gyehq")]
 
 [node name="Audio" type="Node" parent="." unique_id=571273252]
 
@@ -728,21 +744,3 @@ volume_db = -5.0
 [node name="Fire" type="AudioStreamPlayer" parent="Audio" unique_id=1872720969]
 stream = ExtResource("8_1qomh")
 volume_db = -7.0
-
-[node name="DefenceBounds" type="Node3D" parent="Arena"]
-
-[node name="LowerLeft" type="MeshInstance3D" parent="Arena/DefenceBounds"]
-position = Vector3(-6.7, 0.43, -11.5)
-mesh = SubResource("DefenceBoundsRail")
-
-[node name="LowerRight" type="MeshInstance3D" parent="Arena/DefenceBounds"]
-position = Vector3(6.7, 0.43, -11.5)
-mesh = SubResource("DefenceBoundsRail")
-
-[node name="UpperLeft" type="MeshInstance3D" parent="Arena/DefenceBounds"]
-position = Vector3(-6.7, 0.87, -11.5)
-mesh = SubResource("DefenceBoundsRail")
-
-[node name="UpperRight" type="MeshInstance3D" parent="Arena/DefenceBounds"]
-position = Vector3(6.7, 0.87, -11.5)
-mesh = SubResource("DefenceBoundsRail")

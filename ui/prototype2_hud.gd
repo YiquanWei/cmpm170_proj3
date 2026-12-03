@@ -14,6 +14,8 @@ const ORANGE := Color(1.0, 0.3, 0.12)
 @onready var build: Control = $Build
 var feedback_left := 0.0
 
+var respawn_label: Label
+
 func _ready() -> void:
 	$StartScreen/Frame/Margin/Content/Start.pressed.connect(func(): start_requested.emit())
 	$EndScreen/Frame/Margin/Content/Buttons/Again.pressed.connect(func(): restart_requested.emit())
@@ -88,3 +90,26 @@ func show_end(broken: int, total: int, seconds: float, best: float, record: bool
 func format_time(seconds: float) -> String:
 	var tenths := int(maxf(0.0, seconds) * 10.0)
 	return "%02d:%02d.%d" % [tenths / 600, (tenths / 10) % 60, tenths % 10]
+	
+
+func update_respawn(blocks_left: int, timers: Array) -> void:
+	$Game/Blocks.text = "BLOCKS LEFT  %03d" % blocks_left
+	if respawn_label == null:
+		respawn_label = get_node_or_null("Game/Respawn") as Label
+		if respawn_label == null:
+			respawn_label = $Game/Blocks.duplicate() as Label
+			respawn_label.name = "Respawn"
+			$Game.add_child(respawn_label)
+			respawn_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+			respawn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	respawn_label.visible = not timers.is_empty()
+	if timers.is_empty():
+		return
+	var clock_bottom: float = $Game/Clock.get_global_rect().end.y
+	respawn_label.offset_top = clock_bottom + 8.0
+	respawn_label.offset_bottom = respawn_label.offset_top + respawn_label.get_combined_minimum_size().y
+	var soonest := INF
+	for t: float in timers:
+		soonest = minf(soonest, t)
+	respawn_label.text = "RESPAWN  %.1f" % soonest if soonest > 0.0 else "RESPAWN  CLEARING"
+	respawn_label.modulate = CYAN

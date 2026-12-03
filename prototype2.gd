@@ -21,6 +21,13 @@ const WALL_SPEED := 10.0
 const CYAN := Color(0.2, 0.9, 1.0)
 const ORANGE := Color(1.0, 0.3, 0.12)
 
+const RESPAWN_DELAY := 7.0
+const BALL_CLEARANCE := 0.4
+
+var respawn_cells := {}
+var respawn_queue := {}
+var respawn_ready := false
+
 @onready var wall: Node3D = $Wall
 @onready var camera: Camera3D = $Camera3D
 @onready var hud = $HUD
@@ -393,3 +400,39 @@ func update_ball_trail(ball: CharacterBody3D) -> void:
 		dot.material_override = return_material if float(ball.get_meta("flash_left")) > 0 else incoming_material
 		if dot.visible:
 			dot.global_position = history[i + 1]
+			
+
+
+func _process(delta: float) -> void:
+	if not started or finished:
+		return
+	if not respawn_ready:
+		respawn_ready = true
+		for cell: Vector2i in blocks.keys():
+			respawn_cells[cell] = true
+	for cell: Vector2i in respawn_cells.keys():
+		if not blocks.has(cell) and not respawn_queue.has(cell):
+			respawn_queue[cell] = RESPAWN_DELAY
+	update_respawns(delta)
+	hud.update_respawn(blocks.size(), respawn_queue.values())
+
+func update_respawns(delta: float) -> void:
+	for cell: Vector2i in respawn_queue.keys():
+		respawn_queue[cell] = maxf(0.0, respawn_queue[cell] - delta)
+		if respawn_queue[cell] <= 0.0 and can_respawn(cell):
+			respawn_queue.erase(cell)
+			if place_block(cell):
+				flash_edges(blocks[cell], CYAN)
+
+func can_respawn(cell: Vector2i) -> bool:
+	var size := Vector3(CELL_SIZE.x - 0.08, ROW_HEIGHTS[cell.y], CELL_SIZE.y - 0.1)
+	var center := wall.to_global(cell_center(cell) + Vector3(0, size.y / 2, 0))
+	if absf(center.x) + size.x / 2 > LANE_EDGE:
+		return false
+	for ball in projectiles:
+		if not is_instance_valid(ball) or ball.is_queued_for_deletion():
+			continue
+		var offset := ball.global_position - center
+		if absf(offset.x) < size.x / 2 + BALL_CLEARANCE and absf(offset.z) < size.z / 2 + BALL_CLEARANCE:
+			return false
+	return true

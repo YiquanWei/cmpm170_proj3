@@ -1,0 +1,9 @@
+{
+  "source_branch": "prot2_ver2",
+  "source_commit": "483bf391e9bf3ff3accb7ceb2d261c4c051157a5",
+  "godot": "4.6.stable",
+  "thread_support": false,
+  "web_adjustments": [
+    "ASCII arrow-key labels for browser font compatibility"
+  ]
+}

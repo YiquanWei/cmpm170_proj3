@@ -632,21 +632,10 @@ collision_layer = 0
 collision_mask = 0
 
 [node name="Mesh" type="MeshInstance3D" parent="BlockTemplate" unique_id=481486204]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 0, 0)
-material_override = SubResource("StandardMaterial3D_bfudc")
-mesh = SubResource("BoxMesh_q7pgy")
-
-[node name="Mesh2" type="MeshInstance3D" parent="BlockTemplate" unique_id=751587002]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0, 0)
 material_override = SubResource("StandardMaterial3D_bfudc")
 mesh = SubResource("BoxMesh_q7pgy")
 
 [node name="Edges" type="MeshInstance3D" parent="BlockTemplate" unique_id=729216881]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 0, 0)
-mesh = SubResource("ArrayMesh_yefsx")
-
-[node name="Edges2" type="MeshInstance3D" parent="BlockTemplate" unique_id=1468235576]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0, 0)
 mesh = SubResource("ArrayMesh_yefsx")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="BlockTemplate" unique_id=1185240669]

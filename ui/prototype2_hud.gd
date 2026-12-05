@@ -42,7 +42,7 @@ func show_build() -> void:
 	get_viewport().gui_release_focus()
 
 func update_build(placed: int, budget: int) -> void:
-	$Build/Count.text = "BLOCKS  %d / %d" % [placed, budget]
+	$Build/Count.text = "PAIRS  %d / %d" % [placed, budget]
 	$Build/Bottom/Defend.disabled = placed == 0
 
 func show_game() -> void:
@@ -55,9 +55,9 @@ func show_game() -> void:
 func set_best(seconds: float) -> void:
 	$StartScreen/Frame/Margin/Content/Footer.text = "PERSONAL BEST  " + format_time(seconds)
 
-func update_game(seconds: float, intercepted: int, target: int, health: int, max_health: int, best: float) -> void:
+func update_game(seconds: float, blocks_left: int, health: int, max_health: int, best: float) -> void:
 	$Game/Clock/Time.text = format_time(seconds)
-	$Game/Blocks.text = "BLOCKS LEFT  %03d" % (target - intercepted)
+	$Game/Blocks.text = "BLOCKS LEFT  %03d" % blocks_left
 	$Game/Misses.text = "BEST  %s" % format_time(best)
 	$Game/Bottom/Status.text = "BASE INTEGRITY  %d / %d" % [health, max_health]
 	$Game/Bottom/Status.modulate = ORANGE if health == 1 else CYAN
@@ -83,7 +83,7 @@ func show_end(broken: int, total: int, seconds: float, best: float, record: bool
 	content.get_node("Title").text = "NEW PERSONAL BEST" if record else "BASE LOST"
 	content.get_node("Title").modulate = CYAN if record else ORANGE
 	content.get_node("Subtitle").text = "A new record. Can you hold out longer?" if record else "Rebuild your defence. Challenge your best."
-	content.get_node("Results").text = "SURVIVAL TIME    %s\nPERSONAL BEST    %s\nBLOCKS BROKEN    %03d / %03d" % [format_time(seconds), format_time(best), broken, total]
+	content.get_node("Results").text = "SURVIVAL TIME    %s\nPERSONAL BEST    %s\nBLOCKS BROKEN    %03d\nSTARTING BLOCKS  %03d" % [format_time(seconds), format_time(best), broken, total]
 	content.get_node("Buttons/Again").grab_focus()
 	set_best(best)
 

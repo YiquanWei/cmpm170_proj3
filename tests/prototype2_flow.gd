@@ -82,40 +82,41 @@ func run_checks() -> void:
 	check(picks_ok, "mouse picking maps every visible grid cell to itself")
 	check(game.cell_at(Vector2(4, 4)) == game.NO_CELL, "clicking off the grid selects nothing")
 	click(MOUSE_BUTTON_LEFT, screen_of(game.cell_center(Vector2i(0, 0))))
-	check(game.blocks.has(Vector2i(0, 0)), "left click places a block")
+	check(game.placed_cells.has(Vector2i(0, 0)) and game.blocks.size() == 2, "left click places two independent bricks")
 	check(not game.hud.get_node("Build/Bottom/Defend").disabled, "DEFEND unlocks after the first block")
 	check(not game.place_block(Vector2i(0, 0)), "a cell holds only one block")
 	for y in game.GRID_ROWS:
 		game.place_block(Vector2i(1, y))
 	var heights_ok := true
 	for y in game.GRID_ROWS:
-		var block: StaticBody3D = game.blocks[Vector2i(1, y)]
+		var block: StaticBody3D = game.blocks[Vector2i(2, y)]
 		var size: Vector3 = block.get_node("CollisionShape3D").shape.size
 		heights_ok = heights_ok and is_equal_approx(block.position.y - size.y / 2, 0.0)
 		heights_ok = heights_ok and block.position.y + size.y / 2 > game.BALL_Y + .09
-		heights_ok = heights_ok and is_equal_approx(size.x, 0.92) and is_equal_approx(block.scale.x, 1.0)
+		heights_ok = heights_ok and is_equal_approx(size.x, 0.44) and is_equal_approx(block.scale.x, 1.0)
 		if y > 0:
-			heights_ok = heights_ok and size.y > game.blocks[Vector2i(1, y - 1)].get_node("CollisionShape3D").shape.size.y
+			heights_ok = heights_ok and size.y > game.blocks[Vector2i(2, y - 1)].get_node("CollisionShape3D").shape.size.y
 	check(heights_ok, "blocks sit on the floor, cover the ball lane, and get taller away from the camera")
-	var halves: Node3D = game.blocks[Vector2i(1, 0)]
-	check(halves.get_node("Mesh").position.x < 0 and halves.get_node("Mesh2").position.x > 0, "each block is two cubes side by side")
+	var left: StaticBody3D = game.blocks[Vector2i(2, 0)]
+	var right: StaticBody3D = game.blocks[Vector2i(3, 0)]
+	check(left.position.x < right.position.x and left.get_rid() != right.get_rid(), "each pair has side-by-side independent physics bodies")
 	await frames(2)
-	var tall: StaticBody3D = game.blocks[Vector2i(1, 3)]
+	var tall: StaticBody3D = game.blocks[Vector2i(2, 3)]
 	click(MOUSE_BUTTON_RIGHT, screen_of(tall.global_position + Vector3(0, .6, 0)))
-	check(not game.blocks.has(Vector2i(1, 3)) and game.blocks.size() == 4, "right click removes the block under the cursor")
+	check(not game.placed_cells.has(Vector2i(1, 3)) and game.blocks.size() == 8, "right click removes the pair under the cursor")
 	for x in range(2, game.GRID_COLS):
 		game.place_block(Vector2i(x, 0))
-	check(game.blocks.size() == game.BLOCK_BUDGET, "budget fills at 8 blocks")
+	check(game.placed_cells.size() == game.BLOCK_BUDGET and game.blocks.size() == 16, "budget fills at 8 pairs / 16 bricks")
 	check(not game.place_block(Vector2i(7, 3)), "cannot place past the 8-block budget")
-	check(game.hud.get_node("Build/Count").text == "BLOCKS  8 / 8", "build HUD shows budget use")
+	check(game.hud.get_node("Build/Count").text == "PAIRS  8 / 8", "build HUD shows pair budget use")
 	var enter := InputEventKey.new()
 	enter.keycode = KEY_ENTER
 	enter.pressed = true
 	game._unhandled_input(enter)
 	check(game.started and not game.building and not game.grid.visible, "ENTER starts defending and hides the grid")
-	check(game.placed_total == 8 and game.hud.get_node("Game/Blocks").text == "BLOCKS LEFT  008", "defend HUD counts placed blocks")
+	check(game.placed_total == 16 and game.hud.get_node("Game/Blocks").text == "BLOCKS LEFT  016", "defend HUD counts independent bricks")
 	click(MOUSE_BUTTON_LEFT, screen_of(game.cell_center(Vector2i(7, 3))))
-	check(game.blocks.size() == 8, "no building once defending")
+	check(game.blocks.size() == 16, "no building once defending")
 
 	var probe = game.spawn_ball(Vector3(0, 1.5, -10), Vector3(5, 12, 0))
 	check(is_equal_approx(probe.position.y, game.BALL_Y) and is_equal_approx(probe.get_meta("velocity").y, 0.0), "balls spawn flat on the lane")
@@ -137,41 +138,85 @@ func run_checks() -> void:
 	await defend([Vector2i(2, 3)])
 	ball = game.spawn_ball(Vector3(-1.9, .65, -3.6), Vector3(2, 0, 8))
 	await frames(6)
-	check(game.intercepted == 1 and game.blocks.is_empty(), "one hit breaks the whole two-cube block")
+	check(game.intercepted == 1 and game.blocks.size() == 1 and game.blocks.has(Vector2i(5, 3)), "a frontal hit breaks only the left brick and preserves its partner")
 	var v: Vector3 = ball.get_meta("velocity")
 	check(v.is_equal_approx(Vector3(2, 0, -8)), "frontal bounce preserves tangential velocity and incident angle")
 	check(ball.collision_mask == 7, "ball remains able to hit blocks after bouncing")
 	check(ball.get_node("Trail/Dot1").visible, "ball retains readable trail")
 	check(game.health == 3, "block impact does not hurt base")
+	check(game.hud.get_node("Game/Blocks").text == "BLOCKS LEFT  001", "HUD counts the surviving half")
+	game.set_process(false)
+	game.remove_ball(ball)
+	ball = game.spawn_ball(Vector3(-1.26, game.BALL_Y, -3.6), Vector3(0, 0, 8))
+	await frames(6)
+	check(game.intercepted == 2 and game.blocks.is_empty(), "a second shot independently breaks the right brick")
+	check(game.respawn_queue.size() == 2, "both bricks have separate respawn timers")
+	game.remove_ball(ball)
+	await frames(1)
+	game.respawn_queue[Vector2i(4, 3)] = 1.0
+	game.respawn_queue[Vector2i(5, 3)] = 2.0
+	game.update_respawns(1.1)
+	check(game.blocks.has(Vector2i(4, 3)) and not game.blocks.has(Vector2i(5, 3)), "left brick respawns without restoring its partner")
+	var restored: StaticBody3D = game.blocks[Vector2i(4, 3)]
+	ball = game.spawn_ball(Vector3(-1.26, game.BALL_Y, -2.6), Vector3.ZERO)
+	await frames(1)
+	game.update_respawns(1.0)
+	check(not game.blocks.has(Vector2i(5, 3)) and game.respawn_queue.has(Vector2i(5, 3)), "respawn waits while a ball occupies the missing brick")
+	ball.position.z = -6
+	game.update_respawns(0.0)
+	check(game.blocks.size() == 2 and game.blocks[Vector2i(4, 3)] == restored, "right brick returns independently without replacing the left")
+	check(game.respawn_queue.is_empty(), "both independent respawn timers clear")
+	game.update_hud()
+	check(game.hud.get_node("Game/Blocks").text == "BLOCKS LEFT  002", "restored bricks are counted even after previous interceptions")
 	await defend([Vector2i(2, 3)])
 	ball = game.spawn_ball(Vector3(-2.3, .65, -2.6), Vector3(8, 0, 1.2))
 	await frames(4)
 	v = ball.get_meta("velocity")
 	check(v.is_equal_approx(Vector3(-8, 0, 1.2)), "side impact reverses x, without forcing z away from the base")
+	await defend([Vector2i(2, 3)])
+	ball = game.spawn_ball(Vector3(-1.5, game.BALL_Y, -3.6), Vector3(0, 0, 8))
+	await frames(8)
+	check(game.intercepted == 1 and game.blocks.size() == 1, "a shot at the seam does not destroy both bricks at once")
+	# Ordinary-speed frontal shots now travel across nearby placements too.
+	await defend([Vector2i(2, 3), Vector2i(4, 3)])
+	ball = game.spawn_ball(Vector3(-1.26, game.BALL_Y, -3.6), Vector3(0, 0, 8))
+	await frames(6)
+	check(game.blocks.has(Vector2i(4, 3)) and not game.blocks.has(Vector2i(5, 3)), "guided return initially leaves the struck brick's partner alive")
+	check(int(ball.get_meta("guided_ricochets")) == 1 and ball.get_meta("velocity").x > 0, "front impact redirects toward another nearby pair")
+	await frames(36)
+	check(game.intercepted >= 2, "normal-speed frontal shot chains into another placement")
+	check(is_equal_approx(ball.get_meta("velocity").length(), 8.0), "guided ricochets preserve speed")
+	check(int(ball.get_meta("guided_ricochets")) <= game.MAX_GUIDED_RICOCHETS, "guided chain is bounded")
+	check(game.health == 3 and is_equal_approx(ball.position.y, game.BALL_Y), "chain stays on the lane without false base damage")
+	# A distant pair must not attract a ball across the arena.
+	await defend([Vector2i(0, 3), Vector2i(7, 3)])
+	ball = game.spawn_ball(Vector3(-3.26, game.BALL_Y, -3.6), Vector3(0, 0, 8))
+	await frames(6)
+	check(ball.get_meta("velocity").is_equal_approx(Vector3(0, 0, -8)), "distant bricks retain ordinary physical reflection")
 	# Empty cell 4 between blocks in cells 3 and 5.
 	await defend([Vector2i(3, 1), Vector2i(5, 1)])
 	ball = game.spawn_ball(Vector3(0.5, game.BALL_Y, -1.2), Vector3(90, 0, .8))
 	await frames(2)
-	check(game.intercepted == 2, "one ball breaks two blocks through successive side bounces")
+	check(game.intercepted >= 2, "one ball breaks independent bricks through successive side bounces")
 	check(is_instance_valid(ball) and not ball.is_queued_for_deletion(), "ricocheting ball stays alive")
 	check(game.health == 3, "ricochet channel does not falsely damage base")
 	# Wall limits follow the outermost blocks, so a one-sided build can still cover the far side.
 	await defend([Vector2i(6, 0), Vector2i(7, 2)])
-	var right_side: StaticBody3D = game.blocks[Vector2i(6, 0)]
+	var right_side: StaticBody3D = game.blocks[Vector2i(12, 0)]
 	game.wall.position.x = -99
 	await frames(2)
-	check(is_equal_approx(right_side.global_position.x - .46, -game.LANE_EDGE), "a right-side build slides until its leftmost block meets the left rail")
+	check(is_equal_approx(right_side.global_position.x - .22, -game.LANE_EDGE), "a right-side build slides until its leftmost brick meets the left rail")
 	await frames(60)
 	check(absf(game.camera.position.x - game.defence_center()) < .05, "camera follows the centre of the defence")
 	game.wall.position.x = 99
 	await frames(2)
-	var far_right: StaticBody3D = game.blocks[Vector2i(7, 2)]
-	check(is_equal_approx(far_right.global_position.x + .46, game.LANE_EDGE), "rightmost block stops at the right rail")
-	far_right.queue_free()
-	game.blocks.erase(Vector2i(7, 2))
+	var far_right: StaticBody3D = game.blocks[Vector2i(15, 2)]
+	check(is_equal_approx(far_right.global_position.x + .22, game.LANE_EDGE), "rightmost brick stops at the right rail")
+	game.remove_block(Vector2i(7, 2))
 	game.wall.position.x = 99
 	await frames(2)
-	check(is_equal_approx(right_side.global_position.x + .46, game.LANE_EDGE), "losing the outermost block extends the wall's reach")
+	var remaining_right: StaticBody3D = game.blocks[Vector2i(13, 0)]
+	check(is_equal_approx(remaining_right.global_position.x + .22, game.LANE_EDGE), "losing the outermost pair extends the wall's reach")
 	# Long-lived ricochets count toward the cap; emitters must wait for a free slot.
 	await defend([Vector2i(0, 0)])
 	for i in game.MAX_BALLS:
@@ -213,7 +258,7 @@ func run_checks() -> void:
 	check(game.hud.get_node("EndScreen/Frame/Margin/Content/Title").text == "NEW PERSONAL BEST", "record gets distinct result heading")
 	layout(game.hud.end_screen)
 	var results: String = game.hud.get_node("EndScreen/Frame/Margin/Content/Results").text
-	check(results.contains("01:05.4") and results.contains("001 / 001"), "summary shows time and blocks broken of blocks placed")
+	check(results.contains("01:05.4") and results.contains("BLOCKS BROKEN    002") and results.contains("STARTING BLOCKS  002"), "summary shows survival time and independent brick totals")
 	var saved_best: float = game.best_time
 	var stopped_time: float = game.elapsed
 	await frames(8)

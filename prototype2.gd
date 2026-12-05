@@ -23,10 +23,11 @@ const ORANGE := Color(1.0, 0.3, 0.12)
 
 const RESPAWN_DELAY := 7.0
 const BALL_CLEARANCE := 0.4
+const BLOCK_PART_GAP := 0.04
+const RICOCHET_REACH := 3.0
+const MAX_GUIDED_RICOCHETS := 2
 
-var respawn_cells := {}
-var respawn_queue := {}
-var respawn_ready := false
+var respawn_queue := {}  # Individual brick slot -> seconds until it can return.
 
 @onready var wall: Node3D = $Wall
 @onready var camera: Camera3D = $Camera3D
@@ -36,7 +37,8 @@ var respawn_ready := false
 
 var projectile_scene := preload("res://prototype2_ball.tscn")
 var projectiles: Array[CharacterBody3D] = []
-var blocks := {}  # Vector2i cell -> StaticBody3D
+var blocks := {}  # Vector2i slot (two per grid cell) -> StaticBody3D
+var placed_cells := {}  # Build budget still counts pairs, not individual bricks.
 var placed_total := 0
 var building := false
 var grid: MeshInstance3D
@@ -78,7 +80,7 @@ func start_build() -> void:
 	building = true
 	grid.show()
 	hud.show_build()
-	hud.update_build(blocks.size(), BLOCK_BUDGET)
+	hud.update_build(placed_cells.size(), BLOCK_BUDGET)
 
 func start_run() -> void:
 	if started or blocks.is_empty():
@@ -141,29 +143,43 @@ func block_cell_at(screen_pos: Vector2) -> Vector2i:
 	return cell_at(screen_pos)
 
 func place_block(cell: Vector2i) -> bool:
-	if cell == NO_CELL or blocks.has(cell) or blocks.size() >= BLOCK_BUDGET:
+	if cell.x < 0 or cell.x >= GRID_COLS or cell.y < 0 or cell.y >= GRID_ROWS:
 		return false
-	var height: float = ROW_HEIGHTS[cell.y]
-	var size := Vector3(CELL_SIZE.x - 0.08, height, CELL_SIZE.y - 0.1)
+	if placed_cells.has(cell) or placed_cells.size() >= BLOCK_BUDGET:
+		return false
+	placed_cells[cell] = true
+	for side in 2:
+		place_brick(Vector2i(cell.x * 2 + side, cell.y))
+	hud.update_build(placed_cells.size(), BLOCK_BUDGET)
+	return true
+
+func brick_size(slot: Vector2i) -> Vector3:
+	return Vector3((CELL_SIZE.x - 0.08 - BLOCK_PART_GAP) / 2, ROW_HEIGHTS[slot.y], CELL_SIZE.y - 0.1)
+
+func brick_center(slot: Vector2i) -> Vector3:
+	var size := brick_size(slot)
+	var cell := Vector2i(slot.x / 2, slot.y)
+	var offset := (size.x + BLOCK_PART_GAP) / 2 * (-1 if slot.x % 2 == 0 else 1)
+	return cell_center(cell) + Vector3(offset, size.y / 2, 0)
+
+func place_brick(slot: Vector2i) -> StaticBody3D:
+	var size := brick_size(slot)
 	var block := $BlockTemplate.duplicate() as StaticBody3D
 	block.visible = true
 	block.collision_layer = 2
 	block.add_to_group("defence_block")
-	block.set_meta("cell", cell)
-	block.position = cell_center(cell) + Vector3(0, height / 2, 0)
-	# Two cubes side by side, one collider: a single hit breaks the whole block.
+	block.set_meta("cell", Vector2i(slot.x / 2, slot.y))
+	block.set_meta("slot", slot)
+	block.position = brick_center(slot)
 	var template_size: Vector3 = $BlockTemplate/Mesh.mesh.size
-	for part in ["Mesh", "Edges", "Mesh2", "Edges2"]:
-		var half := block.get_node(part) as Node3D
-		half.scale = Vector3(size.x / 2, size.y, size.z) / template_size
-		half.position.x = size.x / 4 * (1 if part.ends_with("2") else -1)
+	for part in ["Mesh", "Edges"]:
+		block.get_node(part).scale = size / template_size
 	var shape := BoxShape3D.new()
 	shape.size = size
 	block.get_node("CollisionShape3D").shape = shape
 	wall.add_child(block)
-	blocks[cell] = block
-	hud.update_build(blocks.size(), BLOCK_BUDGET)
-	return true
+	blocks[slot] = block
+	return block
 
 # Local x of the outermost remaining block faces; ZERO once every block is gone.
 func defence_span() -> Vector2:
@@ -181,11 +197,16 @@ func defence_center() -> float:
 	return wall.position.x + (span.x + span.y) / 2
 
 func remove_block(cell: Vector2i) -> bool:
-	if not blocks.has(cell):
+	if not placed_cells.has(cell):
 		return false
-	blocks[cell].queue_free()
-	blocks.erase(cell)
-	hud.update_build(blocks.size(), BLOCK_BUDGET)
+	for side in 2:
+		var slot := Vector2i(cell.x * 2 + side, cell.y)
+		if blocks.has(slot):
+			blocks[slot].collision_layer = 0
+			blocks[slot].queue_free()
+			blocks.erase(slot)
+	placed_cells.erase(cell)
+	hud.update_build(placed_cells.size(), BLOCK_BUDGET)
 	return true
 
 func update_hover(screen_pos: Vector2) -> void:
@@ -193,7 +214,7 @@ func update_hover(screen_pos: Vector2) -> void:
 	hover.visible = cell != NO_CELL
 	if hover.visible:
 		hover.position = cell_center(cell) + Vector3(0, 0.03, 0)
-		var full := blocks.size() >= BLOCK_BUDGET and not blocks.has(cell)
+		var full := placed_cells.size() >= BLOCK_BUDGET and not placed_cells.has(cell)
 		hover.material_override.albedo_color = Color(ORANGE if full else CYAN, 0.45)
 
 func restart_run() -> void:
@@ -259,12 +280,14 @@ func move_ball(ball: CharacterBody3D, delta: float) -> void:
 		var collider := hit.get_collider() as Node3D
 		var normal := hit.get_normal()
 		var velocity: Vector3 = ball.get_meta("velocity")
-		ball.set_meta("velocity", flatten(velocity.bounce(normal)))
-		motion = flatten(hit.get_remainder().bounce(normal))
+		var bounced := flatten(velocity.bounce(normal))
 		if collider.is_in_group("defence_block"):
+			bounced = defence_bounce(ball, collider, bounced)
 			intercept_ball(ball, collider)
 		elif collider.is_in_group("enemy_emitter"):
 			flash_edges(collider, CYAN)
+		ball.set_meta("velocity", bounced)
+		motion = bounced.normalized() * hit.get_remainder().length()
 	# Edge and corner hits must never push the ball off its lane.
 	ball.global_position.y = BALL_Y
 	update_ball_trail(ball)
@@ -296,15 +319,48 @@ func spawn_ball(position_world: Vector3, velocity: Vector3) -> CharacterBody3D:
 	ball.get_node("Mesh").material_override = incoming_material
 	ball.set_meta("velocity", flatten(velocity))
 	ball.set_meta("flash_left", 0.0)
+	ball.set_meta("guided_ricochets", 0)
 	ball.set_meta("trail", PackedVector3Array())
 	projectiles.append(ball)
 	return ball
 
-func intercept_ball(ball: CharacterBody3D, block: Node3D) -> void:
+func defence_bounce(ball: CharacterBody3D, struck: StaticBody3D, reflected: Vector3) -> Vector3:
+	# A shattered brick can send the ball across the defence for a short combo.
+	# Skip its partner so a normal frontal hit leaves the other half standing.
+	if int(ball.get_meta("guided_ricochets")) >= MAX_GUIDED_RICOCHETS:
+		return reflected
+	var nearest := RICOCHET_REACH
+	var direction := Vector3.ZERO
+	for candidate: StaticBody3D in blocks.values():
+		if candidate.get_meta("cell") == struck.get_meta("cell"):
+			continue
+		var target := Vector3(candidate.global_position.x, BALL_Y, candidate.global_position.z)
+		var offset := target - ball.global_position
+		var distance := offset.length()
+		if distance < 0.001 or distance >= nearest:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(ball.global_position, target, 2, [struck.get_rid()])
+		var sight := get_world_3d().direct_space_state.intersect_ray(query)
+		if sight.is_empty() or sight.collider != candidate:
+			continue
+		nearest = distance
+		direction = offset / distance
+	if direction == Vector3.ZERO:
+		return reflected
+	ball.set_meta("guided_ricochets", int(ball.get_meta("guided_ricochets")) + 1)
+	return direction * reflected.length()
+
+func intercept_ball(ball: CharacterBody3D, block: StaticBody3D) -> void:
 	if block.is_queued_for_deletion():
 		return
+	var slot: Vector2i = block.get_meta("slot")
 	block.remove_from_group("defence_block")
-	blocks.erase(block.get_meta("cell", NO_CELL))
+	block.collision_layer = 0
+	# queue_free is deferred; ignore this collider for the rest of this tick too.
+	for live_ball in projectiles:
+		live_ball.add_collision_exception_with(block)
+	blocks.erase(slot)
+	respawn_queue[slot] = RESPAWN_DELAY
 	flash_edges(block, CYAN)
 	block.queue_free()
 	intercepted += 1
@@ -361,7 +417,7 @@ func flatten(v: Vector3) -> Vector3:
 
 
 func update_hud() -> void:
-	hud.update_game(elapsed, intercepted, placed_total, health, BASE_HEALTH, best_time)
+	hud.update_game(elapsed, blocks.size(), health, BASE_HEALTH, best_time)
 
 
 func flash_edges(body: Node3D, color: Color) -> void:
@@ -371,7 +427,7 @@ func flash_edges(body: Node3D, color: Color) -> void:
 	material.albedo_color = color
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.25)
-	# Blocks have two wireframe halves (Edges, Edges2); everything else has one.
+	# Flash only the body that was actually hit.
 	var copies: Array[Node] = []
 	for part in ["Edges", "Edges2"]:
 		if body.has_node(part):
@@ -406,27 +462,19 @@ func update_ball_trail(ball: CharacterBody3D) -> void:
 func _process(delta: float) -> void:
 	if not started or finished:
 		return
-	if not respawn_ready:
-		respawn_ready = true
-		for cell: Vector2i in blocks.keys():
-			respawn_cells[cell] = true
-	for cell: Vector2i in respawn_cells.keys():
-		if not blocks.has(cell) and not respawn_queue.has(cell):
-			respawn_queue[cell] = RESPAWN_DELAY
 	update_respawns(delta)
 	hud.update_respawn(blocks.size(), respawn_queue.values())
 
 func update_respawns(delta: float) -> void:
-	for cell: Vector2i in respawn_queue.keys():
-		respawn_queue[cell] = maxf(0.0, respawn_queue[cell] - delta)
-		if respawn_queue[cell] <= 0.0 and can_respawn(cell):
-			respawn_queue.erase(cell)
-			if place_block(cell):
-				flash_edges(blocks[cell], CYAN)
+	for slot: Vector2i in respawn_queue.keys():
+		respawn_queue[slot] = maxf(0.0, respawn_queue[slot] - delta)
+		if respawn_queue[slot] <= 0.0 and can_respawn(slot):
+			respawn_queue.erase(slot)
+			flash_edges(place_brick(slot), CYAN)
 
-func can_respawn(cell: Vector2i) -> bool:
-	var size := Vector3(CELL_SIZE.x - 0.08, ROW_HEIGHTS[cell.y], CELL_SIZE.y - 0.1)
-	var center := wall.to_global(cell_center(cell) + Vector3(0, size.y / 2, 0))
+func can_respawn(slot: Vector2i) -> bool:
+	var size := brick_size(slot)
+	var center := wall.to_global(brick_center(slot))
 	if absf(center.x) + size.x / 2 > LANE_EDGE:
 		return false
 	for ball in projectiles:
